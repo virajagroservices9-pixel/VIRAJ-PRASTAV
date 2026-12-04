@@ -243,6 +243,7 @@ ol.mr li>span:first-child{min-width:9mm;flex-shrink:0}
       <div class="actions" style="margin:10px 0 0">
         <span id="pgSelBtns"><button onclick="selAll(true)">सर्व निवडा</button><button onclick="selAll(false)">सर्व काढा</button></span>
         <button class="pri" onclick="doPrint()">🖨 निवडलेली पाने प्रिंट</button>
+        <button class="pri" style="background:#b4561b;border-color:#b4561b" onclick="pdfDownload()">⬇ PDF Download</button>
         <button class="pri" style="background:#1a73e8;border-color:#1a73e8" onclick="driveSave()">☁ Drive ला पाठवा / सेव्ह करा</button>
         <button onclick="stepGo('bill')">← मागे</button>
       </div>
@@ -716,6 +717,9 @@ const CHAL_DESC={riser:()=>'GI RISER PIPE 3/4" DIAMETER X 75CM LONG',
  saddle:d=>`QRC HDPE ${d.sprSize||75}MM SERVICE SADDLE`,bend:d=>`QRC HDPE BEND WITH COUPLER 90° (${d.sprSize||75}MM)`,eplug:d=>`QRC HDPE END PLUG (${d.sprSize||75} MM)`,
  nipple:d=>`QRC HDPE PUMP CONNECTING NIPPLE ${d.sprSize||75} MM`,tee:d=>`QRC HDPE TEE WITH COUPLER (${d.sprSize||75}MM)`,nozz:d=>`SPRINKLER NOZZLES (1.7 TO 2.8KG/CM2)(${d.nozType||'METAL'})`};
 const isSpr=d=>/स्प्रिंकलर|तुषार/.test(d.sysType||'');
+/* तुषार संचाचे अंतर: मिनी स्प्रिंकलर → LATERAL TO LATERAL SPACING (8 x 8 / 10 x 10), पोर्टेबल → लागवडीचे अंतर (12 x 12 …) */
+const sprSpOn=d=>isSpr(d)&&(d.sprType||'mini')!=='micro';   /* मायक्रो स्प्रिंकलरला ठिबकसारखे ओळ/लॅटरल अंतर */
+const sprSpTxt=d=>String((d.sprType||'mini')==='mini'?(d.msSp||'10 x 10'):(d.sprSp||'12 x 12')).replace(/\s*[x×*]\s*/i,' x ');
 const num=s=>{const m=String(s||'').match(/[\d.]+/g);return m?m.map(Number):[]};
 function dims(d){let L=+d.L||0,W=+d.W||0;if(!(L>0&&W>0)){const A=(parseFloat(d.area)||0)*10000;if(A>0){if(L>0)W=A/L;else if(W>0)L=A/W;else L=W=Math.sqrt(A);L=Math.round(L);W=Math.round(W)}else{L=0;W=0}}return [L,W]}
 const hasDims=d=>isChal(d)||(dims(d)[0]>0&&dims(d)[1]>0);
@@ -1499,7 +1503,7 @@ function P(d,c){
    <tr><td colspan="12" class="c b" style="font-size:14px">INVOICE</td></tr>
    <tr><td colspan="5">शेतकऱ्याचे नाव:${e(d.name)}</td><td colspan="4"></td><td colspan="2">BILL NO.</td><td class="c">${e(d.billNo)}</td></tr>
    <tr><td colspan="5">गाव : ${e(d.village)} &nbsp; तालुका : ${e(d.taluka)} &nbsp; जिल्हा : ${e(d.district)}</td><td colspan="4"></td><td colspan="2">DATE</td><td class="c">${e(bd)}</td></tr>
-   <tr><td colspan="3">पिकाचे नाव : ${e(d.crop)}</td><td colspan="6">गट नंबर : ${e(d.gat)}</td><td colspan="2">अंतर</td><td class="c" style="font-size:9px">${e(d.normSp?d.normSp.replace('x',' x '):(d.plantSp?d.rowSp+' x '+d.plantSp:d.rowSp))}</td></tr>
+   <tr><td colspan="3">पिकाचे नाव : ${e(d.crop)}</td><td colspan="6">गट नंबर : ${e(d.gat)}</td><td colspan="2">अंतर</td><td class="c" style="font-size:9px">${e(sprSpOn(d)?sprSpTxt(d):d.normSp?d.normSp.replace('x',' x '):(d.plantSp?d.rowSp+' x '+d.plantSp:d.rowSp))}</td></tr>
    <tr><td colspan="3">८ अ प्रमाणे क्षेत्र : ${e(d.area8a)}</td><td colspan="6">प्रस्तावना प्रमाणे ${sw} खालील क्षेत्र : ${e(d.area)} हेक्टर (${haAre(d.area)})</td><td colspan="2">MOB NO.</td><td class="c">${e(d.mobile)}</td></tr>
    <tr><td colspan="12" style="font-size:11px">शेतकरी ओळख क्रमांक- &nbsp;&nbsp; ${e(d.farmerId)} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; APPLICATION ID - &nbsp;&nbsp; ${e(d.appId)}</td></tr>
    <tr><td colspan="12" style="font-size:11px">शेतकरी आधार क्रमांक- &nbsp;&nbsp; <span class="en">${e(aad(d))}</span></td></tr>
@@ -1522,7 +1526,7 @@ function P(d,c){
    <tr><td colspan="12" class="c b" style="font-size:14px">QUOTATION</td></tr>
    <tr><td colspan="5">शेतकऱ्याचे नाव:${e(d.name)}</td><td colspan="4"></td><td colspan="2">QUOT. NO.</td><td class="c">${e(d.quoteNo)}</td></tr>
    <tr><td colspan="5">गाव : ${e(d.village)} &nbsp; तालुका : ${e(d.taluka)} &nbsp; जिल्हा : ${e(d.district)}</td><td colspan="4"></td><td colspan="2">DATE</td><td class="c">${e(fD(d.quoteDate))}</td></tr>
-   <tr><td colspan="3">पिकाचे नाव : ${e(d.crop)}</td><td colspan="6">गट नंबर : ${e(d.gat)}</td><td colspan="2">अंतर</td><td class="c" style="font-size:9px">${e(d.normSp?d.normSp.replace('x',' x '):(d.plantSp?d.rowSp+' x '+d.plantSp:d.rowSp))}</td></tr>
+   <tr><td colspan="3">पिकाचे नाव : ${e(d.crop)}</td><td colspan="6">गट नंबर : ${e(d.gat)}</td><td colspan="2">अंतर</td><td class="c" style="font-size:9px">${e(sprSpOn(d)?sprSpTxt(d):d.normSp?d.normSp.replace('x',' x '):(d.plantSp?d.rowSp+' x '+d.plantSp:d.rowSp))}</td></tr>
    <tr><td colspan="3">८ अ प्रमाणे क्षेत्र : ${e(d.area8a)}</td><td colspan="6">प्रस्तावना प्रमाणे ${sw} खालील क्षेत्र : ${e(d.area)} हेक्टर (${haAre(d.area)})</td><td colspan="2">MOB NO.</td><td class="c">${e(d.mobile)}</td></tr>
    <tr><td colspan="12" style="font-size:11px">शेतकरी ओळख क्रमांक- &nbsp;&nbsp; ${e(d.farmerId)} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; APPLICATION ID - &nbsp;&nbsp; ${e(d.appId)}</td></tr>
    <tr><td colspan="12" style="font-size:11px">शेतकरी आधार क्रमांक- &nbsp;&nbsp; <span class="en">${e(aad(d))}</span></td></tr>
@@ -1570,7 +1574,7 @@ function P(d,c){
     <tr style="height:7mm"><td>दोन लॅटरल मधील अंतर (मी.)</td><td>${e(d.latSp)}</td><td>लॅटरल लांबी (मी.)</td><td>${e(latLen)}</td><td></td><td>${latI2[0]?e(latI2[0].desc||latI2[0].size):''}</td><td>${e(latI2.map(i=>i.batch).filter(Boolean).join(', '))}</td></tr>
     <tr style="height:7mm"><td>दोन ड्रीपर/नोझेलमध्ये अंतर (मी.)</td><td>${e(d.dripSp)}</td><td>ड्रीपर संख्या</td><td>${e(dripN)}</td><td></td><td></td><td></td></tr>
     <tr style="height:7mm"><td>ड्रीपर डिस्चार्ज (लि./तास)</td><td>${d.discharge?e(d.discharge)+' ली.':''}</td><td></td><td></td><td></td><td></td><td></td></tr>
-    <tr style="height:7mm"><td colspan="7">एकूण क्षेत्र : ${e(d.area)} हे. (${haAre(d.area)}) &nbsp; लागवडीचे अंतर : ${e(d.normSp?d.normSp.replace('x',' x ')+' मी.':(d.plantSp?d.rowSp+' x '+d.plantSp+' मी.':d.rowSp))} ${isFruit(d)?`&nbsp;&nbsp;&nbsp; एकूण झाडे : ${e(plants)}`:''}</td></tr>
+    <tr style="height:7mm"><td colspan="7">एकूण क्षेत्र : ${e(d.area)} हे. (${haAre(d.area)}) &nbsp; लागवडीचे अंतर : ${e(sprSpOn(d)?sprSpTxt(d)+' मी.':d.normSp?d.normSp.replace('x',' x ')+' मी.':(d.plantSp?d.rowSp+' x '+d.plantSp+' मी.':d.rowSp))} ${isFruit(d)?`&nbsp;&nbsp;&nbsp; एकूण झाडे : ${e(plants)}`:''}</td></tr>
    </table>
    <div style="padding:2mm 3mm;text-align:justify;font-size:11.5px">वरील प्रमाणे आराखडा शेतकऱ्याने दिलेला पाणी परीक्षण अहवाल, डीझेल/विद्युत मोटारीची क्षमता मातीचा प्रकार, घ्यावयाचे पीक, जमिनीचा चढ उतार पाण्याच्या सुविधेपासून ठिबक/तुषार सिंचन, संचाचे अंतर इ. माहितीच्या आधारे व प्रत्यक्ष पहाणी करून तयार केलेले आहे. ठिबक/तुषार सिंचन संच व्यवस्थित चालण्याच्या दृष्टीने वरील आराखडा तांत्रिक व आर्थिक दृष्ट्या योग्य आहे. वरील ठिबक/तुषार सिंचन संचाची जोडणी (installation) केलेली आहे.</div>
    <div style="display:flex;justify-content:space-between;padding:0 30mm 0 6mm;font-weight:700"><span>दिनांक : ${v(pd)}</span><span>ठिकाण : ${v(place)}</span></div>
@@ -1677,7 +1681,7 @@ function P(d,c){
    <tr><td colspan="11" class="c b u">${e(d.scheme)} ठिबक सिंचन/मिनी /मायक्रो स्प्रिंकलर संच मोका तपासणी परिशिष्ट</td></tr>
    <tr><td colspan="6">शेतकऱ्याचे नाव:${e(d.name)} .</td><td colspan="5">गाव : ${e(d.village)}</td></tr>
    <tr><td colspan="4">तालुका : ${e(d.taluka)}</td><td colspan="3">जिल्हा : ${e(d.district)}</td><td colspan="4">गट नंबर : ${e(d.gat)}</td></tr>
-   <tr><td colspan="4">पिकाचे नाव : ${e(d.crop)}</td><td colspan="3">अंतर - ${e(d.rowSp)}</td><td colspan="4">तपासणी दिनांक - &nbsp; _____/_____/20</td></tr>
+   <tr><td colspan="4">पिकाचे नाव : ${e(d.crop)}</td><td colspan="3">अंतर - ${e(sprSpOn(d)?sprSpTxt(d):d.rowSp)}</td><td colspan="4">तपासणी दिनांक - &nbsp; _____/_____/20</td></tr>
    <tr><td colspan="4">पूर्वसंमती क्र. व दि- ${e(d.purvNo)} ${e(fD(d.purvDate))}</td><td colspan="3">पूर्वसंमती क्षेत्र हे -${e(d.area)} हेक्टर</td><td colspan="4">प्रत्यक्ष क्षेत्र हे -</td></tr>
    <tr><td colspan="4">देयक क्र.-${e(d.billNo)}</td><td colspan="2">देयक &nbsp; दिनांक -</td><td>${e(bd)}</td><td colspan="4"></td></tr>
    <tr class="c b" style="font-size:9px"><td rowspan="2">अ.क्र</td><td rowspan="2">साहित्याचे नांव</td><td rowspan="2">साईज / क्षमता</td><td rowspan="2">परिणाम</td><td rowspan="2" style="font-size:11px">BIS</td><td colspan="3">बिला प्रमाणे</td><td colspan="3">प्रत्यक्ष क्षात</td></tr>
@@ -1883,7 +1887,7 @@ function P(d,c){
   add('annex','Annexure IV',`<table class="tb" style="font-size:11.5px">
    <tr><td colspan="7" class="c" style="border-bottom:0"><div class="b" style="font-size:15px">प्रधानमंत्री &nbsp;कृषी सिंचन योजना अंतर्गत केंद्र पुरस्कृत सूक्ष्म सिंचन योजना</div><div class="b" style="font-size:11.5px">सूक्ष्म सिंचन अनुदान निश्चितीचा &nbsp;तपशील -Annexure IV -सन ${e(d.year)}</div></td></tr>
    <tr><td colspan="7">शेतकऱ्याचे नाव:${e(d.name)} &nbsp;&nbsp;&nbsp;&nbsp; सर्वे नंबर /गट नं .- ${e(d.gat)}</td></tr>
-   <tr><td colspan="7">पिक -${e(d.crop)} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; लागवडीचे अंतर- ${e(d.rowSp)} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; तपासणी क्षेत्र -${e(d.area)} हेक्टर हे</td></tr>
+   <tr><td colspan="7">पिक -${e(d.crop)} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; लागवडीचे अंतर- ${e(sprSpOn(d)?sprSpTxt(d):d.rowSp)} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; तपासणी क्षेत्र -${e(d.area)} हेक्टर हे</td></tr>
    <tr class="c b" style="font-size:11px"><td style="width:14mm">अनुक्रम णिका</td><td style="width:54mm">ठिबक सिंचन संच साहित्याचे नाव</td><td style="width:23mm">बिलाप्रमाणे संख्या</td><td style="width:24mm">प्रत्यक्ष संख्या</td><td style="width:30mm">Annexure IV &nbsp;A B C प्रमाणे</td><td style="width:26mm">दर</td><td>रक्कम</td></tr>
    <tr><td class="c b">अ</td><td class="b">कंट्रोल युनिट</td><td></td><td></td><td></td><td></td><td></td></tr>
    ${A.map((k,ix)=>`<tr><td class="c">${['१.','२.','३.','४.','५.'][ix]}</td><td>${aName[k]}</td><td class="c">${c.qty(k)||''}</td><td></td><td></td><td></td><td></td></tr>`).join('')}
@@ -2214,6 +2218,18 @@ async function drvFlush(){if(drvBusy||!SES||!apiUrl()||!navigator.onLine)return;
   try{for(const id of ids){try{const j=await drvSend(q[id]);delete q[id];n++;if(q[id]===undefined&&j.url)drvMark(id,j.url)}catch(_){}}}finally{await idbPut('drive_q',q);drvBusy=false}
   if(n)toast('☁ बाकी '+n+' फाईल Drive ला गेल्या')}
 function drvMark(id,url){const recs=getRecs(),r=recs.find(x=>x.id===id);if(!r)return;r._drive=new Date().toISOString();if(url)r._driveUrl=url;if(curId===id){D._drive=r._drive;D._driveUrl=r._driveUrl}setRecs(recs,true,true);try{listRecs()}catch(_){}}
+/* निवडलेली पाने → PDF फाईल मोबाईलमध्ये (iPhone वर Share → "Save to Files", Android/Computer वर थेट Download) */
+let pdfBusy=false;
+async function pdfDownload(){if(pdfBusy)return;readForm();pdfBusy=true;
+  try{const pdf=await makePdf((i,n)=>toast('PDF बनत आहे… पान '+i+'/'+n));
+    const nm=(String(typeof drvName==='function'?drvName(D):(D.name||'prastav')).replace(/[\\/:*?"<>|]+/g,'_').trim()||'prastav').replace(/\.pdf$/i,'')+'.pdf';
+    const blob=new Blob([pdf],{type:'application/pdf'}),file=(typeof File==='function')?new File([blob],nm,{type:'application/pdf'}):null;
+    const mob=/iP(hone|ad|od)|Android/i.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&'ontouchend' in document);
+    if(mob&&file&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:nm});toast('✅ PDF तयार – '+nm);return}catch(err){if(err&&err.name==='AbortError')return}}
+    const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=nm;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(u),60000);toast('✅ PDF Download – '+nm)}
+  catch(err){toast('PDF बनली नाही: '+err.message)}
+  finally{pdfBusy=false}}
 async function driveSave(quiet){const c=drvCfg();
   if(!apiUrl()||!SES){toast('आधी Login करा');return}
   readForm();if(!String(D.name||'').trim()){toast('शेतकऱ्याचे नाव भरा');return}
