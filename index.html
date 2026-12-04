@@ -374,9 +374,10 @@ const API = {
         if (tomb[id]) { res.push({ id, status: 'gone' }); return; }
         const old = idx.byId[id], fy = fyOf_(d.billDate);
         // बिल नंबर: नवीन शेतकरी / वर्ष बदलले / दुसऱ्याचा तोच नंबर असेल तर सर्व्हर पुढचा नंबर देतो
-        if (d._billAuto) {
+        {
           const clash = idx.rows.some(r => r.id !== id && !r.deleted && r.fy === fy && String(r.billNo) === String(d.billNo));
-          if (!old || old.fy !== fy || clash || !d.billNo) d.billNo = nextBill_(idx.rows, fy, id);
+          if (d._billAuto) { if (!old || old.fy !== fy || clash || !d.billNo) d.billNo = nextBill_(idx.rows, fy, id); }
+          else if (clash && (!old || String(old.billNo) !== String(d.billNo))) d.billNo = nextBill_(idx.rows, fy, id);   // हाताने टाकलेला नंबर दुसऱ्याचा असेल तर पुढचा
         }
         const deleted = d._del ? 1 : 0;
         let action = !old ? 'नवीन' : (deleted && !old.deleted ? 'Recycle Bin' : (!deleted && old.deleted ? 'परत आणले' : 'बदल'));
@@ -1978,11 +1979,11 @@ function homeList(){const q=(($('hq')||{}).value||'').toLowerCase();const fy=cur
   if($('hcnt'))$('hcnt').textContent=recs.length;
   try{const h=$('hfy');if(h&&document.activeElement!==h)h.outerHTML=fySelect('hfy','homeList()')}catch(_){}
   if(!recs.length){$('hlist').innerHTML=curFY()?'<p class="hint">आर्थिक वर्ष '+e(curFY())+' मध्ये या योजनेचा कोणताही शेतकरी जतन केलेला नाही.</p>':'<p class="hint">अजून या योजनेचा कोणताही शेतकरी जतन केलेला नाही.</p>';return}
-  const groups={};recs.forEach(r=>{const f=recFY(r);(groups[f]=groups[f]||[]).push(r)});
+  const DUPS=billDupSet();const groups={};recs.forEach(r=>{const f=recFY(r);(groups[f]=groups[f]||[]).push(r)});
   $('hlist').innerHTML=Object.keys(groups).sort((a,b)=>fyNum(b)-fyNum(a)).map(f=>{const g=groups[f],left=g.filter(r=>!r._drive).length,open=FOLD[f]!==false;
     return `<div class="fold"><div class="fhead" onclick="FOLD['${f}']=!(FOLD['${f}']!==false);homeList()"><span>${open?'📂':'📁'} <b>${e(f)}</b> <small>${g.length} शेतकरी · ☁ ${g.length-left} Drive ला · ${left?'⏳ '+left+' बाकी':'✓ सर्व Drive ला'}</small></span>
       <button class="pri" ${left?'':'disabled'} onclick="event.stopPropagation();bulkDrive(${JSON.stringify(g.filter(r=>!r._drive).map(r=>r.id)).replace(/"/g,"'")})">☁ Drive सेव्ह${left?' ('+left+')':''}</button></div>
-      ${open?g.slice(0,300).map(r=>`<div class="hrec"><div><b>${e(r.name)}</b><small>${e(r.village)} · गट ${e(r.gat)} · बिल ${e(r.billNo)}${r._saved?' · जतन '+e(fD(r._saved.slice(0,10))):''} · ${r._drive?'<span style="color:#1a7f37">☁ Drive ✓</span>':'<span style="color:#b54708">⏳ Drive बाकी</span>'}</small></div><div style="white-space:nowrap"><button onclick="homeGo('${r.id}')">✏️ उघडा / बदला</button><button class="del" onclick="recycleRec('${r.id}')">हटवा</button></div></div>`).join(''):''}</div>`}).join('')}
+      ${open?g.slice(0,300).map(r=>`<div class="hrec"><div><b>${e(r.name)}</b><small>${e(r.village)} · गट ${e(r.gat)} · बिल ${e(r.billNo)}${isBillDup(r,DUPS)?' <b style="color:#c62828">⚠ बिल नं. दुबार</b>':''}${r._saved?' · जतन '+e(fD(r._saved.slice(0,10))):''} · ${r._drive?'<span style="color:#1a7f37">☁ Drive ✓</span>':'<span style="color:#b54708">⏳ Drive बाकी</span>'}</small></div><div style="white-space:nowrap"><button onclick="homeGo('${r.id}')">✏️ उघडा / बदला</button><button class="del" onclick="recycleRec('${r.id}')">हटवा</button></div></div>`).join(''):''}</div>`}).join('')}
 const FOLD={};let bulkBusy=false;
 async function bulkDrive(ids){if(bulkBusy)return toast('आधीचे Drive सेव्ह चालू आहे');if(!SES||!apiUrl())return toast('आधी Login करा');if(!navigator.onLine)return toast('इंटरनेट नाही');
   ids=ids.filter(id=>{const r=getRecs().find(x=>x.id===id);return r&&!r._drive&&!r._del});if(!ids.length)return toast('सर्व फाईल आधीच Drive ला आहेत');
@@ -2044,8 +2045,15 @@ async function storeInit(){try{navigator.storage&&navigator.storage.persist&&nav
   if(!ls(DRAFT)){const dd=await idbGet(DRAFT);if(dd&&dd.D&&$('home').style.display!=='none'){D=Object.assign(defaults(),dd.D);curId=dd.curId||null;setForm(D);buildItems();showThumbs();renderAll()}}
   try{if($('hlist'))homeList();if($('view-rec')&&$('view-rec').classList.contains('on'))listRecs()}catch(_){}
   setTimeout(drvFlush,2000)}
-function saveRec(){
+/* बिल नंबर दुबार तपासणी: याच आर्थिक वर्षात दुसऱ्या शेतकऱ्याला तोच नंबर असेल तर */
+function billDup(d,id){const b=String(d.billNo||'').trim();if(!b)return null;const fy=recFY(d);return liveRecs().find(x=>x.id!==id&&recFY(x)===fy&&String(x.billNo||'').trim()===b)||null}
+function billDupSet(){const m={},o=new Set();liveRecs().forEach(r=>{const b=String(r.billNo||'').trim();if(!b)return;const k=recFY(r)+'|'+b;if(m[k])o.add(k);m[k]=1});return o}
+function isBillDup(r,set){return set.has(recFY(r)+'|'+String(r.billNo||'').trim())}
+function saveRec(skipDup){
   readForm();delete D._gone;if(!SES){showLogin();return}if(!String(D.name).trim()){toast('शेतकऱ्याचे नाव भरा');showView('form');return}
+  if(!skipDup){const dup=billDup(D,curId);if(dup){const old=String(D.billNo).trim(),nb=nextBillFY(recFY(D));
+    if(!curId){D.billNo=nb;D._billAuto=true;setForm(D);renderAll();toast('⚠ बिल नं. '+old+' आधीच "'+String(dup.name||'').trim()+'" ला दिलेला आहे – नवीन बिल नं. '+nb+' दिला')}
+    else{ask('⚠ बिल नं. '+old+' आधीच "'+String(dup.name||'').trim()+'" ला दिलेला आहे. या शेतकऱ्यासाठी नवीन बिल नंबर टाका:',v=>{D.billNo=String(v).trim();delete D._billAuto;setForm(D);renderAll();saveRec()},true,nb);return}}}
   const recs=getRecs(),r=JSON.parse(JSON.stringify(D));r._saved=new Date().toISOString();
   if(curId){r.id=curId;const i=recs.findIndex(x=>x.id===curId);if(i>=0)recs[i]=r;else recs.unshift(r)}else{r.id=curId=newId();recs.unshift(r)}
   rememberVillage();if(setRecs(recs)){saveDraft({D,curId});toast('✅ सेव्ह झाले – '+String(D.name).trim());listRecs();syncSoon(800);if(drvCfg().auto&&apiUrl())setTimeout(()=>driveSave(true),1500)}
@@ -2061,7 +2069,7 @@ function delRec(id){recycleRec(id)}
 function listRecs(){
   const q=($('q').value||'').toLowerCase(),fy=curFY();if($('fyBox')&&!$('rfy'))$('fyBox').innerHTML=fySelect('rfy','listRecs()');else if($('rfy'))$('rfy').value=fy;
   const recs=liveRecs().filter(r=>(!fy||recFY(r)===fy)&&[r.name,r.village,r.gat,r.billNo,r.mobile,String(r.aadhaar||'').replace(/\s/g,'')].join(' ').toLowerCase().includes(q));
-  $('recList').innerHTML=recs.length?recs.map(r=>`<div class="rec"><div><b>${e(r.name)}</b><small>${e(recFY(r))} · ${e(r.village)} · गट ${e(r.gat)} · बिल ${e(r.billNo)} · ${e(fD(r.billDate))} · ₹ ${n2(comp(r).grand)} · ${e(r._cby||'')}${r._by&&r._by!==r._cby?' → '+e(r._by):''} ${r._sync==='p'?'⏳':'☁'}${r._drive?` · <a href="${e(r._driveUrl||'#')}" target="_blank" style="color:#1a7f37">☁ Drive ${e(fD(r._drive.slice(0,10)))}</a>`:''}</small></div><div><span class="tag" style="font-size:11px;margin-right:6px">${modeOf(r.schemeK)==='pocra'?'POCRA':'MAHADBT'}</span><button onclick="openRec('${r.id}')">✏️ उघडा / बदला</button><button class="del" onclick="delRec('${r.id}')">हटवा</button></div></div>`).join(''):(fy?'<p class="hint">आर्थिक वर्ष '+e(fy)+' मध्ये कोणताही रेकॉर्ड नाही.</p>':'<p class="hint">अजून कोणताही रेकॉर्ड नाही.</p>');
+  const DUPS=billDupSet();$('recList').innerHTML=recs.length?recs.map(r=>`<div class="rec"><div><b>${e(r.name)}</b><small>${e(recFY(r))} · ${e(r.village)} · गट ${e(r.gat)} · बिल ${e(r.billNo)}${isBillDup(r,DUPS)?' <b style="color:#c62828">⚠ बिल नं. दुबार</b>':''} · ${e(fD(r.billDate))} · ₹ ${n2(comp(r).grand)} · ${e(r._cby||'')}${r._by&&r._by!==r._cby?' → '+e(r._by):''} ${r._sync==='p'?'⏳':'☁'}${r._drive?` · <a href="${e(r._driveUrl||'#')}" target="_blank" style="color:#1a7f37">☁ Drive ${e(fD(r._drive.slice(0,10)))}</a>`:''}</small></div><div><span class="tag" style="font-size:11px;margin-right:6px">${modeOf(r.schemeK)==='pocra'?'POCRA':'MAHADBT'}</span><button onclick="openRec('${r.id}')">✏️ उघडा / बदला</button><button class="del" onclick="delRec('${r.id}')">हटवा</button></div></div>`).join(''):(fy?'<p class="hint">आर्थिक वर्ष '+e(fy)+' मध्ये कोणताही रेकॉर्ड नाही.</p>':'<p class="hint">अजून कोणताही रेकॉर्ड नाही.</p>');
   recycleUI();
   {const g=liveRecs().filter(r=>!fy||recFY(r)===fy),t=g.reduce((s,r)=>{try{return s+comp(r).grand}catch(_){return s}},0);if(g.length)$('recList').insertAdjacentHTML('afterbegin',`<p class="hint b">${fy?'आर्थिक वर्ष '+e(fy):'सर्व वर्षे'}: ${g.length} शेतकरी · एकूण बिल ₹ ${n2(t)}</p>`)}
 }
@@ -2234,6 +2242,8 @@ async function driveSave(quiet){const c=drvCfg();
   if(!apiUrl()||!SES){toast('आधी Login करा');return}
   readForm();if(!String(D.name||'').trim()){toast('शेतकऱ्याचे नाव भरा');return}
   if(!quiet)saveRec();else autoSave();const id=curId;if(!id)return;
+  if(navigator.onLine){try{for(let k=0;k<40&&syncing;k++)await new Promise(r=>setTimeout(r,500));await syncNow();for(let k=0;k<40&&syncing;k++)await new Promise(r=>setTimeout(r,500))}catch(_){}
+    const fr=getRecs().find(x=>x.id===id);if(fr&&String(fr.billNo)!==String(D.billNo)&&curId===id){D.billNo=fr.billNo;setForm(D);renderAll();toast('बिल नंबर सर्व्हरने बदलला: '+fr.billNo)}}
   let pdf;try{pdf=await makePdf((i,n)=>toast('PDF बनत आहे… पान '+i+'/'+n))}catch(err){toast('PDF बनली नाही: '+err.message);return}
   const rec=getRecs().find(x=>x.id===id)||D;
   const payload={id,fy:fyFolder(rec),fileName:drvName(rec),pdf:bytesToB64(pdf),data:rec};
